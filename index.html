@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seguimiento de Ubicación</title>
+    <!-- Firebase App + Auth + Firestore -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src='https://api.mapbox.com/mapbox-gl-js/v2.9.1/mapbox-gl.js'></script>
+    <link href='https://api.mapbox.com/mapbox-gl-js/v2.9.1/mapbox-gl.css' rel='stylesheet' />
+    <style>
+        :root {
+            --dark-blue: #0C2B4E;
+            --medium-blue: #1A3D64;
+            --light-blue: #1D546C;
+            --light-gray: #F4F4F4;
+            --pale-gray: #EAEFEF;
+            --dark-gray: #333446;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--light-gray);
+        }
+
+        /* Estilos del menú lateral */
+        .sidebar {
+            width: 320px;
+            background: linear-gradient(135deg, var(--dark-blue) 0%, var(--medium-blue) 100%);
+            color: var(--pale-gray);
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 3px 0 15px rgba(12, 43, 78, 0.3);
+            z-index: 10;
+            overflow-y: auto; /* Scroll para todo el sidebar si es necesario */
+        }
+
+        .app-title {
+            font-size: 26px;
+            font-weight: 700;
+            margin-bottom: 35px;
+            color: var(--pale-gray);
+            text-align: center;
+            padding-bottom: 20px;
+            border-bottom: 2px solid var(--light-blue);
+            letter-spacing: 0.5px;
+        }
+
+        .user-info {
+            background-color: rgba(29, 84, 108, 0.3);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            border: 1px solid var(--light-blue);
+            backdrop-filter: blur(10px);
+        }
+
+        .info-item {
+            margin-bottom: 18px;
+        }
+
+        .info-label {
+            font-size: 14px;
+            color: var(--pale-gray);
+            margin-bottom: 6px;
+            font-weight: 500;
+            opacity: 0.8;
+        }
+
+        .info-value {
+            font-size: 16px;
+            color: var(--light-gray);
+            font-weight: 600;
+        }
+
+        .auth-section {
+            margin-top: auto;
+            padding-top: 25px;
+            border-top: 2px solid var(--light-blue);
+        }
+
+        .auth-button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, var(--light-blue) 0%, var(--medium-blue) 100%);
+            color: var(--light-gray);
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            letter-spacing: 0.5px;
+        }
+
+        .auth-button:hover {
+            background: linear-gradient(135deg, var(--medium-blue) 0%, var(--light-blue) 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(29, 84, 108, 0.4);
+        }
+
+        .auth-form {
+            display: none;
+            background-color: rgba(26, 61, 100, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            margin-top: 20px;
+            border: 1px solid var(--light-blue);
+            backdrop-filter: blur(10px);
+            max-height: 400px; /* Altura máxima aumentada */
+            overflow-y: auto; /* Scroll activado */
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: var(--pale-gray);
+            font-weight: 500;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 6px;
+            border: 1px solid var(--light-blue);
+            background-color: var(--dark-blue);
+            color: var(--light-gray);
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--light-blue);
+            box-shadow: 0 0 0 2px rgba(29, 84, 108, 0.3);
+        }
+
+        .form-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: space-between;
+            margin-top: 20px;
+        }
+
+        .form-buttons button {
+            padding: 12px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            flex: 1;
+        }
+
+        .submit-button {
+            background: linear-gradient(135deg, var(--light-blue) 0%, var(--medium-blue) 100%);
+            color: var(--light-gray);
+            position: relative;
+            min-height: 44px;
+        }
+
+        .submit-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(29, 84, 108, 0.3);
+        }
+
+        .submit-button:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .cancel-button {
+            background-color: var(--dark-gray);
+            color: var(--light-gray);
+        }
+
+        .cancel-button:hover {
+            background-color: #2a2c3a;
+            transform: translateY(-1px);
+        }
+
+        /* Estilos del mapa */
+        .map-container {
+            flex: 1;
+            position: relative;
+            background-color: var(--light-gray);
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        .map-overlay {
+            position: absolute;
+            top: 25px;
+            right: 25px;
+            background: linear-gradient(135deg, var(--dark-blue) 0%, var(--medium-blue) 100%);
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(12, 43, 78, 0.4);
+            z-index: 1;
+            border: 1px solid var(--light-blue);
+            color: var(--light-gray);
+            min-width: 220px;
+        }
+
+        .map-overlay h3 {
+            color: var(--pale-gray);
+            margin-bottom: 8px;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .map-overlay p {
+            color: var(--light-gray);
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        /* Estilos para el estado de carga */
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100%;
+            font-size: 18px;
+            color: var(--medium-blue);
+            font-weight: 600;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column;
+            }
+
+            .sidebar {
+                width: 100%;
+                height: auto;
+                padding: 20px;
+                max-height: 50vh;
+            }
+
+            .map-container {
+                height: 50vh;
+            }
+
+            .map-overlay {
+                top: 15px;
+                right: 15px;
+                left: 15px;
+                min-width: auto;
+            }
+
+            .auth-form {
+                max-height: 300px;
+            }
+        }
+
+        @media (max-height: 700px) {
+            .auth-form {
+                max-height: 250px;
+            }
+        }
+
+        /* Estilos adicionales para mejorar la estética */
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #4CAF50;
+            margin-right: 8px;
+        }
+
+        .status-online {
+            background-color: #4CAF50;
+        }
+
+        .status-offline {
+            background-color: #f44336;
+        }
+
+        .error-message {
+            color: #ff6b6b;
+            font-size: 14px;
+            margin: 15px 0;
+            text-align: center;
+            display: none;
+            padding: 10px;
+            background-color: rgba(255, 107, 107, 0.1);
+            border-radius: 6px;
+            border: 1px solid rgba(255, 107, 107, 0.3);
+        }
+
+        /* Estilos para la barra de desplazamiento */
+        .sidebar::-webkit-scrollbar,
+        .auth-form::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .sidebar::-webkit-scrollbar-track,
+        .auth-form::-webkit-scrollbar-track {
+            background: rgba(12, 43, 78, 0.3);
+            border-radius: 4px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb,
+        .auth-form::-webkit-scrollbar-thumb {
+            background: var(--light-blue);
+            border-radius: 4px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb:hover,
+        .auth-form::-webkit-scrollbar-thumb:hover {
+            background: var(--medium-blue);
+        }
+
+        /* Scrollbar para Firefox */
+        .sidebar,
+        .auth-form {
+            scrollbar-width: thin;
+            scrollbar-color: var(--light-blue) rgba(12, 43, 78, 0.3);
+        }
+
+        /* Spinner de carga */
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 3px solid var(--light-blue);
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: none;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .login-text {
+            display: block;
+        }
+
+        /* Información adicional para hacer scroll necesario */
+        .login-info {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: rgba(12, 43, 78, 0.4);
+            border-radius: 8px;
+            border-left: 3px solid var(--light-blue);
+        }
+
+        .login-info h4 {
+            color: var(--pale-gray);
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .login-info p {
+            color: var(--light-gray);
+            font-size: 12px;
+            line-height: 1.4;
+            opacity: 0.8;
+        }
+
+        .login-info ul {
+            margin: 8px 0;
+            padding-left: 20px;
+        }
+
+        .login-info li {
+            color: var(--light-gray);
+            font-size: 12px;
+            margin-bottom: 4px;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+<!-- Menú lateral -->
+<div class="sidebar">
+    <div class="app-title">Seguimiento de Ubicación</div>
+
+    <div class="user-info">
+        <div class="info-item">
+            <div class="info-label">Estado:</div>
+            <div class="info-value">
+                <span class="status-indicator" id="status-indicator"></span>
+                <span id="status-text">Desconectado</span>
+            </div>
+        </div>
+        <div class="info-item">
+            <div class="info-label">Última actualización:</div>
+            <div class="info-value" id="last-update">--:--:--</div>
+        </div>
+        <div class="info-item">
+            <div class="info-label">Usuario:</div>
+            <div class="info-value" id="user-email">No autenticado</div>
+        </div>
+    </div>
+
+    <div class="auth-section">
+        <button class="auth-button" id="auth-toggle">Iniciar Sesión</button>
+        <div class="auth-form" id="auth-form">
+            <div class="error-message" id="error-message"></div>
+            <div class="form-group">
+                <label for="email">Email:</label>
+                <input type="email" id="email" placeholder="usuario@ejemplo.com">
+            </div>
+            <div class="form-group">
+                <label for="password">Contraseña:</label>
+                <input type="password" id="password" placeholder="Mínimo 6 caracteres">
+            </div>
+
+            <!-- Información adicional para hacer scroll necesario -->
+            <div class="login-info">
+                <h4>Información importante</h4>
+                <p>Para acceder al sistema necesitas:</p>
+                <ul>
+                    <li>Una cuenta previamente registrada</li>
+                    <li>Credenciales válidas de acceso</li>
+                    <li>Conexión a internet estable</li>
+                </ul>
+            </div>
+
+            <div class="form-buttons">
+                <button class="submit-button" id="login-button">
+                    <span class="login-text" id="login-text">Iniciar Sesión</span>
+                    <div class="spinner" id="login-spinner"></div>
+                </button>
+                <button class="cancel-button" id="cancel-auth">Cancelar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Contenedor del mapa -->
+<div class="map-container">
+    <div id="map"></div>
+    <div class="map-overlay">
+        <h3>Ubicación Actual</h3>
+        <p id="current-location">Esperando datos de ubicación...</p>
+    </div>
+</div>
+
+<script>
+    // Configuración de Firebase
+    const firebaseConfig = {
+        apiKey: "AIzaSyBPZsY3k7Q8QiSRELCdxoVMkVAFqPbdMGo",
+        authDomain: "mapboxahorasi.firebaseapp.com",
+        projectId: "mapboxahorasi",
+        storageBucket: "mapboxahorasi.firebasestorage.app",
+        messagingSenderId: "524553260815",
+        appId: "1:524553260815:web:75ca204262694820be387a",
+        measurementId: "G-WR3XJ6RQ9Y"
+    };
+
+    // Inicializar Firebase
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // Configuración de Mapbox
+    mapboxgl.accessToken = 'pk.eyJ1IjoianVmYSIsImEiOiJjbWd1M2RxNTEwYm53Mm9vanNxcjdoY3dhIn0.lHW8SIyudw0At7yXWBvLjg';
+
+    // Variables globales
+    let map;
+    let marker;
+    let currentUser = null;
+    let unsubscribeLocation = null;
+
+    // Inicializar la aplicación
+    function initApp() {
+        console.log('Inicializando aplicación...');
+        initMap();
+        setupAuthListeners();
+        setupEventListeners();
+        updateStatusIndicator(false);
+    }
+
+    // Inicializar el mapa
+    function initMap() {
+        console.log('Inicializando mapa...');
+        map = new mapboxgl.Map({
+            container: 'map',
+            style: 'mapbox://styles/mapbox/streets-v11',
+            center: [-68.1389385, -16.4960175],
+            zoom: 12
+        });
+
+        // Añadir controles de navegación
+        map.addControl(new mapboxgl.NavigationControl());
+
+        // Crear un marcador inicial
+        marker = new mapboxgl.Marker({
+            color: '#1D546C',
+            scale: 1.2
+        })
+        .setLngLat([-68.1389385, -16.4960175])
+        .addTo(map);
+
+        map.on('load', () => {
+            console.log('Mapa cargado correctamente');
+        });
+
+        map.on('error', (e) => {
+            console.error('Error al cargar el mapa:', e);
+            showError('Error al cargar el mapa. Verifica tu token de Mapbox.');
+        });
+    }
+
+    // Configurar listeners de autenticación
+    function setupAuthListeners() {
+        auth.onAuthStateChanged(user => {
+            console.log('Estado de autenticación cambiado:', user);
+            if (user) {
+                // Usuario autenticado
+                currentUser = user;
+                document.getElementById('user-email').textContent = user.email;
+                document.getElementById('auth-toggle').textContent = 'Cerrar Sesión';
+
+                // Actualizar indicador de estado
+                updateStatusIndicator(true);
+
+                // Obtener y mostrar la ubicación del usuario
+                loadUserLocation(user.uid);
+            } else {
+                // Usuario no autenticado
+                currentUser = null;
+                document.getElementById('user-email').textContent = 'No autenticado';
+                document.getElementById('last-update').textContent = '--:--:--';
+                document.getElementById('current-location').textContent = 'Inicia sesión para ver tu ubicación';
+                document.getElementById('auth-toggle').textContent = 'Iniciar Sesión';
+
+                // Actualizar indicador de estado
+                updateStatusIndicator(false);
+
+                // Limpiar suscripción y marcador
+                if (unsubscribeLocation) {
+                    unsubscribeLocation();
+                    unsubscribeLocation = null;
+                }
+                if (marker) {
+                    marker.remove();
+                    // Recrear marcador por defecto
+                    marker = new mapboxgl.Marker({
+                        color: '#1D546C',
+                        scale: 1.2
+                    })
+                    .setLngLat([-68.1389385, -16.4960175])
+                    .addTo(map);
+                }
+            }
+        });
+    }
+
+    // Configurar event listeners
+    function setupEventListeners() {
+        // Toggle del formulario de autenticación
+        document.getElementById('auth-toggle').addEventListener('click', () => {
+            const authForm = document.getElementById('auth-form');
+            if (currentUser) {
+                // Cerrar sesión
+                auth.signOut();
+            } else {
+                // Mostrar/ocultar formulario de autenticación
+                authForm.style.display = authForm.style.display === 'block' ? 'none' : 'block';
+                hideError();
+
+                // Hacer scroll al formulario si es necesario
+                if (authForm.style.display === 'block') {
+                    setTimeout(() => {
+                        authForm.scrollTop = 0;
+                    }, 100);
+                }
+            }
+        });
+
+        // Cancelar autenticación
+        document.getElementById('cancel-auth').addEventListener('click', () => {
+            document.getElementById('auth-form').style.display = 'none';
+            clearAuthForm();
+            hideError();
+        });
+
+        // Iniciar sesión
+        document.getElementById('login-button').addEventListener('click', () => {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            loginUser(email, password);
+        });
+
+        // Permitir enviar formulario con Enter
+        document.getElementById('password').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                loginUser(email, password);
+            }
+        });
+    }
+
+    // Iniciar sesión de usuario
+    function loginUser(email, password) {
+        if (!validateForm(email, password)) return;
+
+        showLoading();
+
+        auth.signInWithEmailAndPassword(email, password)
+            .then(() => {
+                document.getElementById('auth-form').style.display = 'none';
+                clearAuthForm();
+                hideError();
+                hideLoading();
+            })
+            .catch(error => {
+                hideLoading();
+                showError('Error al iniciar sesión: ' + getAuthErrorMessage(error));
+                console.error('Error login:', error);
+            });
+    }
+
+    // Validar formulario
+    function validateForm(email, password) {
+        if (!email || !password) {
+            showError('Por favor, completa todos los campos');
+            return false;
+        }
+
+        if (password.length < 6) {
+            showError('La contraseña debe tener al menos 6 caracteres');
+            return false;
+        }
+
+        if (!isValidEmail(email)) {
+            showError('Por favor, ingresa un email válido');
+            return false;
+        }
+
+        return true;
+    }
+
+    // Validar formato de email
+    function isValidEmail(email) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return emailRegex.test(email);
+    }
+
+    // Cargar ubicación del usuario desde Firestore - VERSIÓN ACTUALIZADA
+    function loadUserLocation(userId) {
+        console.log('Cargando ubicación para usuario:', userId);
+
+        // Suscribirse a cambios en tiempo real en ubicaciones_tiempo_real
+        unsubscribeLocation = db.collection('ubicaciones_tiempo_real')
+            .doc(userId)
+            .onSnapshot((doc) => {
+                if (doc.exists) {
+                    const userData = doc.data();
+                    console.log('Datos recibidos de Android:', userData);
+
+                    // Actualizar información en el menú lateral
+                    document.getElementById('last-update').textContent =
+                        formatTimestamp(userData.ultimaActualizacion) || 'No disponible';
+                    document.getElementById('user-email').textContent =
+                        userData.email || 'prueba2@gmail.com';
+
+                    // Actualizar ubicación en el mapa
+                    if (userData.ubicacion) {
+                        let lat, lng;
+
+                        // MANEJAR DIFERENTES FORMATOS DE UBICACIÓN
+                        if (userData.ubicacion.latitude && userData.ubicacion.longitude) {
+                            // Formato: { latitude: x, longitude: y }
+                            lat = userData.ubicacion.latitude;
+                            lng = userData.ubicacion.longitude;
+                        } else if (typeof userData.ubicacion.lat === 'number' && typeof userData.ubicacion.lng === 'number') {
+                            // Formato: { lat: x, lng: y }
+                            lat = userData.ubicacion.lat;
+                            lng = userData.ubicacion.lng;
+                        } else if (Array.isArray(userData.ubicacion)) {
+                            // Formato: [lat, lng] o [lng, lat]
+                            // Verificar qué formato usa tu app Android
+                            if (Math.abs(userData.ubicacion[0]) > 90) {
+                                // Si el primer valor es > 90, probablemente es longitud
+                                lng = userData.ubicacion[0];
+                                lat = userData.ubicacion[1];
+                            } else {
+                                lat = userData.ubicacion[0];
+                                lng = userData.ubicacion[1];
+                            }
+                        } else {
+                            console.warn('Formato de ubicación no reconocido:', userData.ubicacion);
+                            // Usar valores por defecto
+                            lat = -16.4960175;
+                            lng = -68.1389385;
+                        }
+
+                        console.log('Coordenadas procesadas - Lat:', lat, 'Lng:', lng);
+
+                        // Validar coordenadas
+                        if (isValidCoordinate(lat, lng)) {
+                            // Actualizar marcador
+                            marker.setLngLat([lng, lat]);
+
+                            // Centrar mapa en la ubicación (solo si es la primera vez)
+                            if (!map.getCenter() ||
+                                (map.getCenter().lng === -68.1389385 && map.getCenter().lat === -16.4960175)) {
+                                map.flyTo({
+                                    center: [lng, lat],
+                                    essential: true,
+                                    zoom: 14
+                                });
+                            }
+
+                            // Actualizar información de ubicación
+                            document.getElementById('current-location').textContent =
+                                `Lat: ${lat.toFixed(6)}, Lng: ${lng.toFixed(6)}`;
+
+                            // Mostrar información adicional del usuario
+                            updateUserInfo(userData);
+                        } else {
+                            console.warn('Coordenadas inválidas:', lat, lng);
+                            document.getElementById('current-location').textContent =
+                                'Coordenadas inválidas recibidas';
+                        }
+                    } else {
+                        console.log('No hay datos de ubicación en el documento');
+                        document.getElementById('current-location').textContent =
+                            'Esperando datos de ubicación...';
+                    }
+                } else {
+                    console.log('No se encontraron datos para el usuario:', userId);
+                    document.getElementById('current-location').textContent =
+                        'No hay datos de ubicación disponibles. La app Android podría no estar enviando datos.';
+
+                    // Intentar cargar de ubicaciones_actuales como fallback
+                    loadUserLocationFallback(userId);
+                }
+            }, (error) => {
+                console.error('Error al cargar ubicación:', error);
+                showError('Error al cargar la ubicación: ' + error.message);
+
+                // Intentar cargar de ubicaciones_actuales como fallback
+                loadUserLocationFallback(userId);
+            });
+    }
+
+    // Cargar ubicación desde ubicaciones_actuales como fallback
+    function loadUserLocationFallback(userId) {
+        console.log('Intentando cargar desde ubicaciones_actuales...');
+
+        db.collection('ubicaciones_actuales')
+            .doc(userId)
+            .get()
+            .then((doc) => {
+                if (doc.exists) {
+                    const userData = doc.data();
+                    console.log('Datos encontrados en ubicaciones_actuales:', userData);
+
+                    // Procesar datos de ubicaciones_actuales
+                    if (userData.latitud && userData.longitud) {
+                        const lat = userData.latitud;
+                        const lng = userData.longitud;
+
+                        console.log('Coordenadas desde ubicaciones_actuales:', lat, lng);
+
+                        if (isValidCoordinate(lat, lng)) {
+                            marker.setLngLat([lng, lat]);
+                            map.flyTo({
+                                center: [lng, lat],
+                                essential: true,
+                                zoom: 14
+                            });
+
+                            document.getElementById('current-location').textContent =
+                                `Lat: ${lat.toFixed(6)}, Lng: ${lng.toFixed(6)} (Fallback)`;
+                        }
+                    }
+                }
+            })
+            .catch((error) => {
+                console.error('Error al cargar ubicación fallback:', error);
+            });
+    }
+
+    // Validar coordenadas
+    function isValidCoordinate(lat, lng) {
+        return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 &&
+               !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0;
+    }
+
+    // Actualizar información del usuario en la interfaz
+    function updateUserInfo(userData) {
+        const userInfoDiv = document.getElementById('user-info');
+
+        let userInfoHTML = `
+            <div class="user-detail">
+                <strong>Email:</strong> ${userData.email || 'No disponible'}
+            </div>
+            <div class="user-detail">
+                <strong>Nombre:</strong> ${userData.nombre || 'No disponible'}
+            </div>
+            <div class="user-detail">
+                <strong>Tipo Usuario:</strong> ${userData.tipoUsuario || 'No disponible'}
+            </div>
+            <div class="user-detail">
+                <strong>Última Actualización:</strong> ${formatTimestamp(userData.ultimaActualizacion)}
+            </div>
+        `;
+
+        userInfoDiv.innerHTML = userInfoHTML;
+    }
+
+    // Formatear timestamp de Firebase a formato legible
+    function formatTimestamp(timestamp) {
+        if (!timestamp) return 'No disponible';
+
+        let date;
+
+        try {
+            // Si es un objeto Timestamp de Firebase
+            if (timestamp.seconds) {
+                date = new Date(timestamp.seconds * 1000);
+            }
+            // Si ya es una cadena de texto (formato legible)
+            else if (typeof timestamp === 'string') {
+                return timestamp;
+            }
+            // Si es un objeto Date o número
+            else {
+                date = new Date(timestamp);
+            }
+
+            // Verificar si la fecha es válida
+            if (isNaN(date.getTime())) {
+                return 'Fecha inválida';
+            }
+
+            // Formatear a: "29 de octubre de 2025, 2:13:51 p.m. UTC-4"
+            const options = {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true,
+                timeZoneName: 'short'
+            };
+
+            return date.toLocaleString('es-ES', options);
+        } catch (error) {
+            console.error('Error formateando timestamp:', error, timestamp);
+            return 'Error al formatear fecha';
+        }
+    }
+
+    // Obtener mensaje de error legible
+    function getAuthErrorMessage(error) {
+        switch (error.code) {
+            case 'auth/invalid-email':
+                return 'El formato del email no es válido.';
+            case 'auth/user-disabled':
+                return 'Esta cuenta ha sido deshabilitada.';
+            case 'auth/user-not-found':
+                return 'No existe una cuenta con este email.';
+            case 'auth/wrong-password':
+                return 'La contraseña es incorrecta.';
+            case 'auth/too-many-requests':
+                return 'Demasiados intentos fallidos. Intenta más tarde.';
+            default:
+                return error.message;
+        }
+    }
+
+    // Actualizar indicador de estado
+    function updateStatusIndicator(isOnline) {
+        const indicator = document.getElementById('status-indicator');
+        const statusText = document.getElementById('status-text');
+
+        if (isOnline) {
+            indicator.className = 'status-indicator status-online';
+            statusText.textContent = 'Conectado';
+        } else {
+            indicator.className = 'status-indicator status-offline';
+            statusText.textContent = 'Desconectado';
+        }
+    }
+
+    // Limpiar formulario de autenticación
+    function clearAuthForm() {
+        document.getElementById('email').value = '';
+        document.getElementById('password').value = '';
+    }
+
+    // Mostrar mensaje de error
+    function showError(message) {
+        const errorElement = document.getElementById('error-message');
+        errorElement.textContent = message;
+        errorElement.style.display = 'block';
+
+        // Hacer scroll al mensaje de error
+        setTimeout(() => {
+            errorElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 100);
+    }
+
+    // Ocultar mensaje de error
+    function hideError() {
+        document.getElementById('error-message').style.display = 'none';
+    }
+
+    // Mostrar estado de carga
+    function showLoading() {
+        const loginButton = document.getElementById('login-button');
+        const loginText = document.getElementById('login-text');
+        const spinner = document.getElementById('login-spinner');
+
+        loginButton.disabled = true;
+        loginText.style.display = 'none';
+        spinner.style.display = 'block';
+    }
+
+    // Ocultar estado de carga
+    function hideLoading() {
+        const loginButton = document.getElementById('login-button');
+        const loginText = document.getElementById('login-text');
+        const spinner = document.getElementById('login-spinner');
+
+        loginButton.disabled = false;
+        loginText.style.display = 'block';
+        spinner.style.display = 'none';
+    }
+
+    // Función de debug para verificar datos en tiempo real
+    function debugFirebaseData() {
+        if (!currentUser) {
+            alert('Primero inicia sesión');
+            return;
+        }
+
+        console.log('=== DEBUG FIREBASE DATA ===');
+        console.log('Usuario ID:', currentUser.uid);
+
+        // Verificar datos en ubicaciones_tiempo_real
+        db.collection('ubicaciones_tiempo_real')
+            .doc(currentUser.uid)
+            .get()
+            .then((doc) => {
+                console.log('Datos en ubicaciones_tiempo_real:', doc.exists ? doc.data() : 'NO EXISTE');
+            });
+
+        // Verificar datos en ubicaciones_actuales
+        db.collection('ubicaciones_actuales')
+            .doc(currentUser.uid)
+            .get()
+            .then((doc) => {
+                console.log('Datos en ubicaciones_actuales:', doc.exists ? doc.data() : 'NO EXISTE');
+            });
+    }
+
+
+    // Inicializar la aplicación cuando se carga la página
+    document.addEventListener('DOMContentLoaded', function() {
+        initApp();
+    });
+</script>
+</body>
+</html>
